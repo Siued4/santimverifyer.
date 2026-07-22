@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Santim Verifyer — Payment QR Verification</title>
+  <meta name="description" content="Verify mobile banking payments instantly. Scan QR codes to detect fake payments from Telebirr, CBE, and all Ethiopian banks.">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="logo.png" type="image/png">
+  <link rel="apple-touch-icon" href="logo.png">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#000000">
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <a href="index.html" class="nav-brand">
+      <div class="logo-icon"><img src="logo.png" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;" alt="Logo"></div>
+      <span>Santim Verifyer</span>
+    </a>
+    <div class="nav-links">
+      <a href="index.html" class="active">Home</a>
+      <a href="account.html">Accounts</a>
+      <a href="scan.html">Scan</a>
+    </div>
+  </nav>
+
+  <!-- Hero -->
+  <div class="page-container">
+    <div class="hero">
+      <div class="hero-icon"><img src="logo.png" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;" alt="Santim"></div>
+      <h1>Santim Verifyer</h1>
+      <p>Instantly verify mobile banking payments. Detect fake QR codes before they cost you.</p>
+      <a href="scan.html" class="btn btn-primary btn-lg btn-block">
+        📷 Start Scanning
+      </a>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid" id="stats-grid">
+      <div class="stat-card">
+        <div class="stat-value" id="stat-total">0</div>
+        <div class="stat-label">Total Scans</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="stat-verified">0</div>
+        <div class="stat-label">Verified</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="stat-fake">0</div>
+        <div class="stat-label">Rejected</div>
+      </div>
+    </div>
+
+    <!-- Features -->
+    <div class="feature-grid">
+      <a href="scan.html" class="feature-card">
+        <div class="feature-icon">📷</div>
+        <h3>QR Scanner</h3>
+        <p>Scan & verify payments in seconds</p>
+      </a>
+      <a href="account.html" class="feature-card">
+        <div class="feature-icon">🏦</div>
+        <h3>My Accounts</h3>
+        <p>Register your bank accounts</p>
+      </a>
+      <a href="scan.html" class="feature-card">
+        <div class="feature-icon">🔍</div>
+        <h3>Deep Analysis</h3>
+        <p>8-step verification pipeline</p>
+      </a>
+      <a href="scan.html" class="feature-card">
+        <div class="feature-icon">📊</div>
+        <h3>Scan History</h3>
+        <p>Track all past verifications</p>
+      </a>
+    </div>
+
+    <!-- Supported Banks -->
+    <div class="card">
+      <h3 style="font-size:15px; margin-bottom:14px; color:var(--text-secondary);">🏦 Supported Banks</h3>
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        <span class="bank-tag">Telebirr</span>
+        <span class="bank-tag">CBE Birr</span>
+        <span class="bank-tag">Amole</span>
+        <span class="bank-tag">Awash</span>
+        <span class="bank-tag">BOA</span>
+        <span class="bank-tag">Dashen</span>
+        <span class="bank-tag">Wegagen</span>
+        <span class="bank-tag">United</span>
+        <span class="bank-tag">Nib</span>
+        <span class="bank-tag">Coop Oromia</span>
+        <span class="bank-tag">Abay</span>
+        <span class="bank-tag">Berhan</span>
+        <span class="bank-tag">Bunna</span>
+        <span class="bank-tag">Zemen</span>
+        <span class="bank-tag">Enat</span>
+        <span class="bank-tag">Hibret</span>
+        <span class="bank-tag">Oromia</span>
+        <span class="bank-tag">ZamZam</span>
+        <span class="bank-tag">Hijra</span>
+        <span class="bank-tag">Global</span>
+        <span class="bank-tag">Siinqee</span>
+        <span class="bank-tag">Gadaa</span>
+        <span class="bank-tag">Ahadu</span>
+        <span class="bank-tag">Tsedey</span>
+        <span class="bank-tag">Tsehay</span>
+        <span class="bank-tag">Anbessa</span>
+        <span class="bank-tag">Goh Betoch</span>
+        <span class="bank-tag">Sidama</span>
+      </div>
+    </div>
+
+    <!-- Recent History -->
+    <div class="card" id="recent-history-card" style="display:none;">
+      <div class="flex-between mb-16">
+        <h3 style="font-size:15px; color:var(--text-secondary);">📋 Recent Scans</h3>
+        <button class="btn btn-danger" style="padding:6px 12px; font-size:12px;" onclick="clearHistory()">Clear</button>
+      </div>
+      <div id="recent-history"></div>
+    </div>
+  </div>
+
+  <!-- Bottom Nav -->
+  <nav class="bottom-nav">
+    <a href="index.html" class="active">
+      <span class="nav-icon">🏠</span>
+      Home
+    </a>
+    <a href="account.html">
+      <span class="nav-icon">🏦</span>
+      Accounts
+    </a>
+    <a href="scan.html">
+      <span class="nav-icon">📷</span>
+      Scan
+    </a>
+  </nav>
+
+  <style>
+    .bank-tag {
+      padding: 5px 12px;
+      background: var(--blue-muted);
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--blue-light);
+    }
+  </style>
+
+  <script>
+    // Load stats from scan history
+    function loadStats() {
+      const history = JSON.parse(localStorage.getItem('sv_scan_history') || '[]');
+      document.getElementById('stat-total').textContent = history.length;
+      document.getElementById('stat-verified').textContent = history.filter(h => h.verdict === 'verified').length;
+      document.getElementById('stat-fake').textContent = history.filter(h => h.verdict === 'fake' || h.verdict === 'suspicious').length;
+
+      // Show recent history
+      const container = document.getElementById('recent-history');
+      const card = document.getElementById('recent-history-card');
+      if (history.length > 0) {
+        card.style.display = 'block';
+        container.innerHTML = history.slice(0, 5).map(h => `
+          <div class="history-item">
+            <div class="history-badge ${h.verdict}"></div>
+            <div class="history-info">
+              <h4>${h.verdict.toUpperCase()}</h4>
+              <p>${h.amount ? h.amount + ' ETB — ' : ''}${new Date(h.timestamp).toLocaleString()}</p>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function clearHistory() {
+      if (confirm('Clear all scan history?')) {
+        localStorage.removeItem('sv_scan_history');
+        loadStats();
+        document.getElementById('recent-history-card').style.display = 'none';
+      }
+    }
+
+    loadStats();
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js');
+      });
+    }
+  </script>
+</body>
+</html>

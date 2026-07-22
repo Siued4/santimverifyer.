@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Accounts — Santim Verifyer</title>
+  <meta name="description" content="Register your mobile banking accounts for enhanced payment verification.">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="logo.png" type="image/png">
+  <link rel="apple-touch-icon" href="logo.png">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#000000">
+</head>
+<body>
+
+  <nav class="navbar">
+    <a href="index.html" class="nav-brand">
+      <div class="logo-icon"><img src="logo.png" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;" alt="Logo"></div>
+      <span>Santim Verifyer</span>
+    </a>
+    <div class="nav-links">
+      <a href="index.html">Home</a>
+      <a href="account.html" class="active">Accounts</a>
+      <a href="scan.html">Scan</a>
+    </div>
+  </nav>
+
+  <div class="page-container">
+    <div class="page-header">
+      <h1>My Accounts</h1>
+      <p>Register your bank accounts for cross-reference verification</p>
+    </div>
+
+    <!-- Account List -->
+    <div id="accounts-list"></div>
+
+    <!-- Empty State -->
+    <div id="empty-state" class="empty-state hidden">
+      <div class="empty-icon">🏦</div>
+      <h3>No Accounts Yet</h3>
+      <p>Add your mobile banking accounts to enable cross-reference verification.</p>
+    </div>
+
+    <!-- Add Account Button -->
+    <button class="btn btn-primary btn-block btn-lg mt-24" id="btn-add-account" onclick="openAddModal()">
+      ＋ Add Bank Account
+    </button>
+  </div>
+
+  <!-- Add Account Modal -->
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal">
+      <div class="modal-handle"></div>
+      <h2>Add Bank Account</h2>
+
+      <form id="add-account-form" onsubmit="return saveAccount(event)">
+        <div class="form-group">
+          <label>Bank / Provider</label>
+          <select class="form-control" id="acc-bank" required>
+            <option value="">Select bank...</option>
+            <option value="telebirr">Telebirr</option>
+            <option value="cbe">CBE Birr</option>
+            <option value="amole">Amole (Dashen)</option>
+            <option value="awash">Awash Bank</option>
+            <option value="boa">Bank of Abyssinia</option>
+            <option value="dashen">Dashen Bank</option>
+            <option value="wegagen">Wegagen Bank</option>
+            <option value="united">United Bank</option>
+            <option value="nib">Nib International Bank</option>
+            <option value="coop">Cooperative Bank of Oromia</option>
+            <option value="abay">Abay Bank</option>
+            <option value="berhan">Berhan Bank</option>
+            <option value="bunna">Bunna Bank</option>
+            <option value="zemen">Zemen Bank</option>
+            <option value="enat">Enat Bank</option>
+            <option value="hibret">Hibret Bank</option>
+            <option value="oromia">Oromia Bank</option>
+            <option value="zamzam">ZamZam Bank</option>
+            <option value="hijra">Hijra Bank</option>
+            <option value="global">Global Bank Ethiopia</option>
+            <option value="siinqee">Siinqee Bank</option>
+            <option value="gadaa">Gadaa Bank</option>
+            <option value="ahadu">Ahadu Bank</option>
+            <option value="tsedey">Tsedey Bank</option>
+            <option value="tsehay">Tsehay Bank</option>
+            <option value="anbessa">Anbessa Bank</option>
+            <option value="goh">Goh Betoch Bank</option>
+            <option value="sidama">Sidama Bank</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Account Holder Name</label>
+          <input type="text" class="form-control" id="acc-name" placeholder="e.g. Abebe Kebede" required>
+        </div>
+
+        <div class="form-group" id="group-phone">
+          <label id="label-phone">Phone Number <span class="req-star" style="color:var(--blue-light);">*</span></label>
+          <input type="tel" class="form-control" id="acc-phone" placeholder="e.g. 0911223344">
+        </div>
+
+        <div class="form-group" id="group-number">
+          <label id="label-number">Account Number</label>
+          <input type="text" class="form-control" id="acc-number" placeholder="e.g. 1000123456789">
+        </div>
+
+        <div class="form-group">
+          <label>Merchant ID / QR Reference (optional)</label>
+          <input type="text" class="form-control" id="acc-merchant" placeholder="Your merchant QR identifier">
+        </div>
+
+        <div class="form-group">
+          <label>Notes (optional)</label>
+          <input type="text" class="form-control" id="acc-notes" placeholder="e.g. Main business account">
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg mt-16">
+          Save Account
+        </button>
+        <button type="button" class="btn btn-secondary btn-block mt-16" onclick="closeModal()">
+          Cancel
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Bottom Nav -->
+  <nav class="bottom-nav">
+    <a href="index.html">
+      <span class="nav-icon">🏠</span>Home
+    </a>
+    <a href="account.html" class="active">
+      <span class="nav-icon">🏦</span>Accounts
+    </a>
+    <a href="scan.html">
+      <span class="nav-icon">📷</span>Scan
+    </a>
+  </nav>
+
+  <script>
+    const BANK_LABELS = {
+      telebirr: 'Telebirr', cbe: 'CBE Birr', amole: 'Amole', awash: 'Awash Bank',
+      boa: 'Bank of Abyssinia', dashen: 'Dashen Bank', wegagen: 'Wegagen Bank',
+      united: 'United Bank', nib: 'Nib International', coop: 'Coop. Bank of Oromia',
+      abay: 'Abay Bank', berhan: 'Berhan Bank', bunna: 'Bunna Bank', zemen: 'Zemen Bank',
+      enat: 'Enat Bank', hibret: 'Hibret Bank', oromia: 'Oromia Bank', zamzam: 'ZamZam Bank',
+      hijra: 'Hijra Bank', global: 'Global Bank', siinqee: 'Siinqee Bank', gadaa: 'Gadaa Bank',
+      ahadu: 'Ahadu Bank', tsedey: 'Tsedey Bank', tsehay: 'Tsehay Bank', anbessa: 'Anbessa Bank',
+      goh: 'Goh Betoch Bank', sidama: 'Sidama Bank'
+    };
+
+    const BANK_INITIALS = {
+      telebirr: 'TB', cbe: 'CB', amole: 'AM', awash: 'AW', boa: 'BA', dashen: 'DA',
+      wegagen: 'WG', united: 'UB', nib: 'NB', coop: 'CO', abay: 'AB', berhan: 'BR',
+      bunna: 'BN', zemen: 'ZM', enat: 'EN', hibret: 'HB', oromia: 'OR', zamzam: 'ZZ',
+      hijra: 'HJ', global: 'GL', siinqee: 'SQ', gadaa: 'GD', ahadu: 'AH', tsedey: 'TD',
+      tsehay: 'TH', anbessa: 'AN', goh: 'GB', sidama: 'SD'
+    };
+
+    // Form dynamic requirement logic
+    const bankSelect = document.getElementById('acc-bank');
+    const labelPhone = document.getElementById('label-phone');
+    const labelNumber = document.getElementById('label-number');
+    const inputPhone = document.getElementById('acc-phone');
+    const inputNumber = document.getElementById('acc-number');
+
+    bankSelect.addEventListener('change', (e) => {
+      const b = e.target.value;
+      if (!b) return;
+      
+      // Wallets usually use phone numbers, standard banks use account numbers
+      const isWallet = ['telebirr', 'cbe'].includes(b);
+      
+      if (isWallet) {
+        labelPhone.innerHTML = 'Phone Number <span class="req-star" style="color:var(--blue-light);">*</span>';
+        inputPhone.required = true;
+        
+        labelNumber.innerHTML = 'Account Number (optional)';
+        inputNumber.required = false;
+      } else {
+        labelPhone.innerHTML = 'Phone Number (optional)';
+        inputPhone.required = false;
+        
+        labelNumber.innerHTML = 'Account Number <span class="req-star" style="color:var(--blue-light);">*</span>';
+        inputNumber.required = true;
+      }
+    });
+
+    function getAccounts() {
+      return JSON.parse(localStorage.getItem('sv_accounts') || '[]');
+    }
+
+    function saveAccounts(accounts) {
+      localStorage.setItem('sv_accounts', JSON.stringify(accounts));
+    }
+
+    function renderAccounts() {
+      const accounts = getAccounts();
+      const list = document.getElementById('accounts-list');
+      const empty = document.getElementById('empty-state');
+
+      if (accounts.length === 0) {
+        list.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      list.innerHTML = accounts.map((acc, i) => `
+        <div class="account-card" style="animation-delay: ${i * 0.08}s">
+          <div class="account-icon bank-${acc.bank}">
+            ${BANK_INITIALS[acc.bank] || '??'}
+          </div>
+          <div class="account-info">
+            <h3>${BANK_LABELS[acc.bank] || acc.bank}</h3>
+            <p>${acc.name} · ${acc.phone}${acc.accountNumber ? ' · ' + acc.accountNumber : ''}</p>
+          </div>
+          <button class="account-delete" onclick="deleteAccount(${i})" title="Delete">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function openAddModal() {
+      document.getElementById('modal-overlay').classList.add('active');
+    }
+
+    function closeModal() {
+      document.getElementById('modal-overlay').classList.remove('active');
+      document.getElementById('add-account-form').reset();
+    }
+
+    function saveAccount(e) {
+      e.preventDefault();
+      const accounts = getAccounts();
+      accounts.push({
+        id: Date.now(),
+        bank: document.getElementById('acc-bank').value,
+        name: document.getElementById('acc-name').value.trim(),
+        phone: document.getElementById('acc-phone').value.trim(),
+        accountNumber: document.getElementById('acc-number').value.trim(),
+        merchantId: document.getElementById('acc-merchant').value.trim(),
+        notes: document.getElementById('acc-notes').value.trim(),
+        createdAt: new Date().toISOString()
+      });
+      saveAccounts(accounts);
+      closeModal();
+      renderAccounts();
+      return false;
+    }
+
+    function deleteAccount(index) {
+      if (!confirm('Remove this account?')) return;
+      const accounts = getAccounts();
+      accounts.splice(index, 1);
+      saveAccounts(accounts);
+      renderAccounts();
+    }
+
+    // Close modal on overlay click
+    document.getElementById('modal-overlay').addEventListener('click', e => {
+      if (e.target === e.currentTarget) closeModal();
+    });
+
+    renderAccounts();
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js');
+      });
+    }
+  </script>
+</body>
+</html>

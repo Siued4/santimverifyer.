@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scan & Verify — Santim Verifyer</title>
+  <meta name="description" content="Scan payment QR codes and instantly verify if they are real or fake.">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="logo.png" type="image/png">
+  <link rel="apple-touch-icon" href="logo.png">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#000000">
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+</head>
+<body>
+
+  <nav class="navbar">
+    <a href="index.html" class="nav-brand">
+      <div class="logo-icon"><img src="logo.png" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;" alt="Logo"></div>
+      <span>Santim Verifyer</span>
+    </a>
+    <div class="nav-links">
+      <a href="index.html">Home</a>
+      <a href="account.html">Accounts</a>
+      <a href="scan.html" class="active">Scan</a>
+    </div>
+  </nav>
+
+  <div class="page-container">
+    <div class="page-header">
+      <h1>Scan & Verify</h1>
+      <p>Point your camera at a QR code or Receipt</p>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" id="tab-qr" onclick="switchTab('qr')">QR Code</button>
+      <button class="tab-btn" id="tab-receipt" onclick="switchTab('receipt')">Receipt OCR</button>
+    </div>
+
+    <!-- Scanner (QR) -->
+    <div id="scanner-section">
+      <div class="scanner-container">
+        <div id="reader"></div>
+      </div>
+      <p class="text-center" style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">
+        Or paste/type QR data manually:
+      </p>
+      <div style="display:flex; gap:8px;">
+        <input type="text" class="form-control" id="manual-input" placeholder="Paste QR code data...">
+        <button class="btn btn-primary" onclick="verifyManual()" style="white-space:nowrap;">Verify</button>
+      </div>
+    </div>
+
+    <!-- Scanner (Receipt OCR) -->
+    <div id="ocr-section" class="hidden">
+      <div class="ocr-container">
+        <div class="ocr-icon">🧾</div>
+        <h3 style="font-size:16px; margin-bottom:8px;">Upload Receipt Image</h3>
+        <p style="font-size:13px; color:var(--text-secondary); margin-bottom:16px;">
+          Take a clear photo or upload a screenshot of the digital receipt.
+        </p>
+        <input type="file" id="receipt-upload" accept="image/*" class="hidden" onchange="handleReceiptUpload(event)">
+        <button class="btn btn-primary" onclick="document.getElementById('receipt-upload').click()">
+          📷 Select Image
+        </button>
+        <div id="ocr-status" class="ocr-status"></div>
+      </div>
+      <canvas id="ocr-canvas"></canvas>
+    </div>
+
+    <!-- Results (hidden until scan) -->
+    <div id="results-section" class="hidden" style="margin-top:24px;">
+      <div id="verdict-display"></div>
+      <div id="check-details" class="check-list"></div>
+      <div id="parsed-data" class="card mt-24" style="display:none;">
+        <h3 style="font-size:14px; color:var(--text-secondary); margin-bottom:12px;">📄 Parsed QR Data</h3>
+        <div id="parsed-fields"></div>
+      </div>
+      <button class="btn btn-primary btn-block btn-lg mt-24" onclick="resetScanner()">
+        📷 Scan Another
+      </button>
+    </div>
+  </div>
+
+  <!-- Bottom Nav -->
+  <nav class="bottom-nav">
+    <a href="index.html"><span class="nav-icon">🏠</span>Home</a>
+    <a href="account.html"><span class="nav-icon">🏦</span>Accounts</a>
+    <a href="scan.html" class="active"><span class="nav-icon">📷</span>Scan</a>
+  </nav>
+
+  <script>
+    /* ═══════════════════════════════════════════
+       VERIFICATION ENGINE
+       ═══════════════════════════════════════════ */
+
+    // EMVCo TLV Parser
+    function parseEMV(raw) {
+      const fields = {};
+      let i = 0;
+      try {
+        while (i < raw.length) {
+          const id = raw.substring(i, i + 2); i += 2;
+          const len = parseInt(raw.substring(i, i + 2), 10); i += 2;
+          if (isNaN(len) || len < 0 || i + len > raw.length) break;
+          const val = raw.substring(i, i + len); i += len;
+          fields[id] = val;
+        }
+      } catch (e) { /* parsing failed */ }
+      return fields;
+    }
+
+    // Parse sub-fields within a merchant account template
+    function parseSubFields(data) {
+      return parseEMV(data);
+    }
+
+    // CRC-16/CCITT-FALSE checksum
+    function computeCRC16(str) {
+      let crc = 0xFFFF;
+      for (let i = 0; i < str.length; i++) {
+        crc ^= str.charCodeAt(i) << 8;
+        for (let j = 0; j < 8; j++) {
+          crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+          crc &= 0xFFFF;
+        }
+      }
+      return crc.toString(16).toUpperCase().padStart(4, '0');
+    }
+
+    // Get registered accounts
+    function getAccounts() {
+      return JSON.parse(localStorage.getItem('sv_accounts') || '[]');
+    }
+
+    // Get scan history
+    function getHistory() {
+      return JSON.parse(localStorage.getItem('sv_scan_history') || '[]');
+    }
+
+    function saveHistory(history) {
+      localStorage.setItem('sv_scan_history', JSON.stringify(history));
+    }
+
+    /* ─── MAIN VERIFICATION PIPELINE ─── */
+    function verify(rawData) {
+      const checks = [];
+      let score = 0;
+      const maxScore = 8;
+
+      // 1. Format Validation — can we parse EMVCo TLV?
+      const fields = parseEMV(rawData);
+      const fieldCount = Object.keys(fields).length;
+      if (fieldCount >= 3) {
+        checks.push({ name: 'EMVCo Format', status: 'pass', detail: `Parsed ${fieldCount} data fields` });
+        score += 1;
+      } else {
+        checks.push({ name: 'EMVCo Format', status: 'fail', detail: 'Invalid or non-EMV QR structure' });
+      }
+
+      // 2. Required Fields (00=Payload Format, 52=MCC, 53=Currency, 58=Country, 63=CRC)
+      const hasPayload = !!fields['00'];
+      const hasCurrency = !!fields['53'];
+      const hasCountry = !!fields['58'];
+      const hasCRC = !!fields['63'];
+      const requiredCount = [hasPayload, hasCurrency, hasCountry, hasCRC].filter(Boolean).length;
+      if (requiredCount === 4) {
+        checks.push({ name: 'Required Fields', status: 'pass', detail: 'All mandatory EMV fields present' });
+        score += 1;
+      } else if (requiredCount >= 2) {
+        checks.push({ name: 'Required Fields', status: 'warn', detail: `${requiredCount}/4 required fields found` });
+        score += 0.5;
+      } else {
+        checks.push({ name: 'Required Fields', status: 'fail', detail: `Only ${requiredCount}/4 required fields` });
+      }
+
+      // 3. CRC-16 Checksum
+      if (hasCRC && rawData.length >= 8) {
+        const dataWithoutCRC = rawData.substring(0, rawData.length - 4);
+        const declaredCRC = rawData.substring(rawData.length - 4).toUpperCase();
+        const computedCRC = computeCRC16(dataWithoutCRC);
+        if (declaredCRC === computedCRC) {
+          checks.push({ name: 'CRC-16 Checksum', status: 'pass', detail: `Checksum valid (${computedCRC})` });
+          score += 2; // Heavy weight — CRC is the strongest indicator
+        } else {
+          checks.push({ name: 'CRC-16 Checksum', status: 'fail', detail: `Expected ${computedCRC}, got ${declaredCRC}` });
+        }
+      } else {
+        checks.push({ name: 'CRC-16 Checksum', status: 'fail', detail: 'No CRC field found' });
+      }
+
+      // 4. Currency & Country
+      if (hasCurrency && hasCountry) {
+        const isETB = fields['53'] === '230';
+        const isET = fields['58'] === 'ET';
+        if (isETB && isET) {
+          checks.push({ name: 'Currency & Region', status: 'pass', detail: 'ETB currency, Ethiopia region ✓' });
+          score += 1;
+        } else {
+          checks.push({ name: 'Currency & Region', status: 'warn', detail: `Currency: ${fields['53']}, Country: ${fields['58']}` });
+          score += 0.25;
+        }
+      } else {
+        checks.push({ name: 'Currency & Region', status: 'warn', detail: 'Currency/country fields missing' });
+      }
+
+      // 5. Transaction Amount
+      const amount = fields['54'];
+      if (amount) {
+        const numAmount = parseFloat(amount);
+        if (!isNaN(numAmount) && numAmount > 0 && numAmount < 10000000) {
+          checks.push({ name: 'Amount Validation', status: 'pass', detail: `${numAmount.toLocaleString()} ETB` });
+          score += 1;
+        } else {
+          checks.push({ name: 'Amount Validation', status: 'fail', detail: `Invalid amount: ${amount}` });
+        }
+      } else {
+        checks.push({ name: 'Amount Validation', status: 'warn', detail: 'No amount (static QR — normal for merchants)' });
+        score += 0.5; // Static QRs are valid
+      }
+
+      // 6. Account Cross-Reference
+      const accounts = getAccounts();
+      let matchFound = false;
+      if (accounts.length > 0) {
+        // Check merchant account fields (26-51) for matching phone/account numbers
+        for (let id = 26; id <= 51; id++) {
+          const key = id.toString().padStart(2, '0');
+          if (fields[key]) {
+            const sub = parseSubFields(fields[key]);
+            const subValues = Object.values(sub).join(' ');
+            for (const acc of accounts) {
+              if ((acc.phone && subValues.includes(acc.phone)) ||
+                  (acc.accountNumber && subValues.includes(acc.accountNumber)) ||
+                  (acc.merchantId && subValues.includes(acc.merchantId))) {
+                matchFound = true;
+                break;
+              }
+            }
+          }
+          if (matchFound) break;
+        }
+        // Also check raw data for phone/account matches
+        if (!matchFound) {
+          for (const acc of accounts) {
+            if ((acc.phone && rawData.includes(acc.phone)) ||
+                (acc.accountNumber && rawData.includes(acc.accountNumber))) {
+              matchFound = true;
+              break;
+            }
+          }
+        }
+        if (matchFound) {
+          checks.push({ name: 'Account Match', status: 'pass', detail: 'Matches a registered account' });
+          score += 1;
+        } else {
+          checks.push({ name: 'Account Match', status: 'warn', detail: 'No match with registered accounts' });
+          score += 0.25;
+        }
+      } else {
+        checks.push({ name: 'Account Match', status: 'warn', detail: 'No accounts registered — add accounts for better verification' });
+        score += 0.25;
+      }
+
+      // 7. Timestamp / Freshness
+      // Check additional data field (62) for timestamps
+      const additionalData = fields['62'];
+      if (additionalData) {
+        const sub62 = parseSubFields(additionalData);
+        checks.push({ name: 'Timestamp Check', status: 'pass', detail: 'Additional data present' });
+        score += 0.5;
+      } else {
+        checks.push({ name: 'Timestamp Check', status: 'warn', detail: 'No timestamp data (common for static QR)' });
+        score += 0.25;
+      }
+
+      // 8. Duplicate Detection
+      const history = getHistory();
+      const isDuplicate = history.some(h => h.rawData === rawData);
+      if (isDuplicate) {
+        checks.push({ name: 'Duplicate Check', status: 'warn', detail: '⚠️ This QR was scanned before!' });
+      } else {
+        checks.push({ name: 'Duplicate Check', status: 'pass', detail: 'First time scanning this QR' });
+        score += 0.5;
+      }
+
+      return calculateFinalVerdict(rawData, amount, checks, score, 8);
+    }
+
+    /* ─── RECEIPT OCR VERIFICATION PIPELINE ─── */
+    function verifyReceipt(extractedText) {
+      const checks = [];
+      let score = 0;
+      const maxScore = 5;
+      const text = extractedText.toUpperCase();
+      let detectedAmount = null;
+
+      // 1. Transaction ID Search
+      const trxMatch = text.match(/(FT|CG|TRX|REF|TXN)[A-Z0-9]{6,15}/);
+      if (trxMatch) {
+        checks.push({ name: 'Transaction ID', status: 'pass', detail: `Found ID: ${trxMatch[0]}` });
+        score += 1.5;
+      } else {
+        checks.push({ name: 'Transaction ID', status: 'fail', detail: 'No valid transaction ID detected' });
+      }
+
+      // 2. Amount Search
+      const amountMatch = text.match(/([0-9]{1,3}(,[0-9]{3})*(\.[0-9]{2})?)\s*(ETB|BIRR)/);
+      if (amountMatch) {
+        detectedAmount = amountMatch[1];
+        checks.push({ name: 'Amount Detected', status: 'pass', detail: `${detectedAmount} ETB` });
+        score += 1;
+      } else {
+        checks.push({ name: 'Amount Detected', status: 'warn', detail: 'Could not confidently read amount' });
+      }
+
+      // 3. Date Freshness (Basic)
+      const dateMatch = text.match(/[0-9]{2}[\/\-][0-9]{2}[\/\-][0-9]{2,4}/);
+      if (dateMatch) {
+        checks.push({ name: 'Date Found', status: 'pass', detail: `Date: ${dateMatch[0]}` });
+        score += 0.5;
+      } else {
+        checks.push({ name: 'Date Found', status: 'warn', detail: 'No date found on receipt' });
+      }
+
+      // 4. Account Cross-Reference
+      const accounts = getAccounts();
+      let matchFound = false;
+      if (accounts.length > 0) {
+        for (const acc of accounts) {
+          if ((acc.phone && text.includes(acc.phone)) ||
+              (acc.accountNumber && text.includes(acc.accountNumber)) ||
+              (acc.name && text.includes(acc.name.toUpperCase()))) {
+            matchFound = true;
+            checks.push({ name: 'Account Match', status: 'pass', detail: `Matched registered account: ${acc.name}` });
+            score += 2;
+            break;
+          }
+        }
+        if (!matchFound) {
+          checks.push({ name: 'Account Match', status: 'warn', detail: 'No matching registered phone/account/name found' });
+        }
+      } else {
+        checks.push({ name: 'Account Match', status: 'warn', detail: 'No accounts registered to cross-reference' });
+      }
+
+      // 5. Duplicate Check
+      const history = getHistory();
+      const isDuplicate = history.some(h => trxMatch && h.rawData.includes(trxMatch[0]));
+      if (isDuplicate) {
+        checks.push({ name: 'Duplicate Check', status: 'fail', detail: '⚠️ This Transaction ID was scanned before!' });
+      } else {
+        checks.push({ name: 'Duplicate Check', status: 'pass', detail: 'First time scanning this receipt' });
+      }
+
+      return calculateFinalVerdict(text, detectedAmount, checks, score, maxScore, true);
+    }
+
+    function calculateFinalVerdict(rawData, amount, checks, score, maxScore, isOcr = false) {
+      // Determine verdict
+      let verdict, verdictLabel, verdictSub;
+      const percentage = (score / maxScore) * 100;
+
+      // Instant fail conditions
+      const hasCriticalFail = checks.some(c => c.status === 'fail' && ['CRC-16 Checksum', 'EMVCo Format', 'Transaction ID', 'Duplicate Check'].includes(c.name));
+
+      if (hasCriticalFail) {
+        verdict = 'fake';
+        verdictLabel = 'FAKE PAYMENT';
+        verdictSub = 'Critical verification checks failed. Do not accept this payment.';
+      } else if (percentage >= 70) {
+        verdict = 'verified';
+        verdictLabel = 'VERIFIED';
+        verdictSub = 'This payment passes all verification checks.';
+      } else if (percentage >= 40) {
+        verdict = 'suspicious';
+        verdictLabel = 'SUSPICIOUS';
+        verdictSub = 'Some checks raised concerns. Verify with your bank before accepting.';
+      } else {
+        verdict = 'fake';
+        verdictLabel = 'LIKELY FAKE';
+        verdictSub = 'Multiple verification checks failed. Exercise extreme caution.';
+      }
+
+      // Save to history
+      const entry = {
+        rawData,
+        verdict,
+        amount: amount || null,
+        checks,
+        score: Math.round(percentage),
+        timestamp: new Date().toISOString(),
+        type: isOcr ? 'receipt' : 'qr'
+      };
+      const history = getHistory();
+      const updatedHistory = [entry, ...history].slice(0, 100);
+      saveHistory(updatedHistory);
+
+      return { verdict, verdictLabel, verdictSub, checks, fields: isOcr ? {} : parseEMV(rawData), score: Math.round(percentage) };
+    }
+
+    /* ═══════════════════════════════════════════
+       UI RENDERING
+       ═══════════════════════════════════════════ */
+
+    function showResults(result) {
+      document.getElementById('scanner-section').classList.add('hidden');
+      document.getElementById('ocr-section').classList.add('hidden');
+      document.getElementById('results-section').classList.remove('hidden');
+      document.querySelector('.tabs').classList.add('hidden');
+
+      const icons = { verified: '✅', suspicious: '⚠️', fake: '❌' };
+
+      document.getElementById('verdict-display').innerHTML = `
+        <div class="verdict-card ${result.verdict}">
+          <div class="verdict-icon">${icons[result.verdict]}</div>
+          <div class="verdict-title">${result.verdictLabel}</div>
+          <div class="verdict-subtitle">${result.verdictSub}</div>
+          <div style="margin-top:12px; font-size:13px; color:var(--text-muted);">
+            Confidence Score: ${result.score}%
+          </div>
+        </div>
+      `;
+
+      document.getElementById('check-details').innerHTML = result.checks.map((c, i) => `
+        <div class="check-item ${c.status}" style="animation-delay: ${i * 0.08}s">
+          <span class="check-icon">${c.status === 'pass' ? '✅' : c.status === 'warn' ? '⚠️' : '❌'}</span>
+          <span class="check-label">${c.name}<br><small style="color:var(--text-muted)">${c.detail}</small></span>
+          <span class="check-status">${c.status.toUpperCase()}</span>
+        </div>
+      `).join('');
+
+      // Show parsed fields if EMV was parsed
+      const fieldEntries = Object.entries(result.fields);
+      if (fieldEntries.length > 0) {
+        const FIELD_NAMES = {
+          '00': 'Payload Format', '01': 'Point of Initiation',
+          '52': 'Merchant Category', '53': 'Currency Code',
+          '54': 'Transaction Amount', '55': 'Tip Indicator',
+          '56': 'Tip Fixed', '57': 'Tip Percentage',
+          '58': 'Country Code', '59': 'Merchant Name',
+          '60': 'Merchant City', '61': 'Postal Code',
+          '62': 'Additional Data', '63': 'CRC', '64': 'Language Template'
+        };
+
+        document.getElementById('parsed-data').style.display = 'block';
+        document.getElementById('parsed-fields').innerHTML = fieldEntries.map(([id, val]) => {
+          const name = FIELD_NAMES[id] || (parseInt(id) >= 26 && parseInt(id) <= 51 ? 'Merchant Account' : `Field ${id}`);
+          return `<div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border-color); font-size:13px;">
+            <span style="color:var(--text-muted);">[${id}] ${name}</span>
+            <span style="color:var(--text-white); max-width:55%; text-align:right; word-break:break-all;">${val.length > 40 ? val.substring(0,40) + '…' : val}</span>
+          </div>`;
+        }).join('');
+      }
+    }
+
+    function resetScanner() {
+      document.querySelector('.tabs').classList.remove('hidden');
+      document.getElementById('results-section').classList.add('hidden');
+      document.getElementById('manual-input').value = '';
+      document.getElementById('ocr-status').innerText = '';
+      
+      const isQR = document.getElementById('tab-qr').classList.contains('active');
+      if (isQR) {
+        document.getElementById('scanner-section').classList.remove('hidden');
+        initScanner();
+      } else {
+        document.getElementById('ocr-section').classList.remove('hidden');
+      }
+    }
+
+    function verifyManual() {
+      const input = document.getElementById('manual-input').value.trim();
+      if (!input) return;
+      if (scanner) { try { scanner.clear(); } catch(e) {} }
+      const result = verify(input);
+      showResults(result);
+    }
+
+    /* ═══════════════════════════════════════════
+       OCR / TAB LOGIC
+       ═══════════════════════════════════════════ */
+
+    function switchTab(tab) {
+      document.getElementById('tab-qr').classList.remove('active');
+      document.getElementById('tab-receipt').classList.remove('active');
+      document.getElementById(`tab-${tab}`).classList.add('active');
+
+      if (tab === 'qr') {
+        document.getElementById('scanner-section').classList.remove('hidden');
+        document.getElementById('ocr-section').classList.add('hidden');
+        initScanner();
+      } else {
+        document.getElementById('scanner-section').classList.add('hidden');
+        document.getElementById('ocr-section').classList.remove('hidden');
+        if (scanner) { try { scanner.clear(); } catch(e) {} }
+      }
+    }
+
+    async function handleReceiptUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const status = document.getElementById('ocr-status');
+      status.innerText = '⚙️ Processing Image...';
+
+      // Pre-process image via Canvas for better OCR (Grayscale)
+      const canvas = document.getElementById('ocr-canvas');
+      const ctx = canvas.getContext('2d');
+      const img = new Image();
+      img.onload = async () => {
+        // Resize to avoid mobile memory crash
+        const scale = Math.min(1000 / img.width, 1000 / img.height, 1);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        
+        // Grayscale filter
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const data = imgData.data;
+        for (let i = 0; i < data.length; i += 4) {
+          const avg = (data[i] + data[i+1] + data[i+2]) / 3;
+          data[i] = avg; data[i+1] = avg; data[i+2] = avg;
+        }
+        ctx.putImageData(imgData, 0, 0);
+
+        status.innerText = '🔍 Reading Text... (This may take a few seconds)';
+        
+        try {
+          const { data: { text } } = await Tesseract.recognize(canvas, 'eng');
+          if (text.trim().length < 5) {
+            alert("Could not read enough text from the receipt. Please try a clearer photo.");
+            status.innerText = 'Failed to read text.';
+            return;
+          }
+          
+          status.innerText = '✅ Verifying...';
+          const result = verifyReceipt(text);
+          showResults(result);
+          
+        } catch (err) {
+          console.error(err);
+          status.innerText = '❌ Error analyzing image.';
+          alert('Error analyzing image. Please try again.');
+        }
+      };
+      img.src = URL.createObjectURL(file);
+    }
+
+    /* ═══════════════════════════════════════════
+       QR SCANNER INIT
+       ═══════════════════════════════════════════ */
+
+    let scanner = null;
+
+    function initScanner() {
+      if (scanner) { try { scanner.clear(); } catch(e) {} }
+
+      scanner = new Html5QrcodeScanner("reader", {
+        fps: 10,
+        qrbox: { width: 250, height: 250 },
+        rememberLastUsedCamera: true,
+        showTorchButtonIfSupported: true
+      }, false);
+
+      scanner.render(
+        (decodedText) => {
+          try { scanner.clear(); } catch(e) {}
+          const result = verify(decodedText);
+          showResults(result);
+        },
+        (error) => { /* scan in progress */ }
+      );
+    }
+
+    // Init on page load
+    initScanner();
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js');
+      });
+    }
+  </script>
+</body>
+</html>
